@@ -132,6 +132,14 @@ type CacheManager struct {
 	cleanupTimer *time.Ticker  // 添加清理定时器
 	stopCleanup  chan struct{} // 添加停止信号通道
 
+	// 索引落盘 (manager_index.go): indexMu 串行化保存, stopIndex 停定时保存
+	// indexChanges 在条目增删时递增, indexSaved 记上次保存时的值, 两者相等说明索引没变不用重写
+	indexMu      sync.Mutex
+	stopIndex    chan struct{}
+	indexChanges atomic.Int64
+	indexSaved   atomic.Int64
+	restoreDone  chan struct{} // 启动恢复 (后台) 结束后关闭
+
 	// 新增：格式回退统计
 	formatFallbackHit atomic.Int64 // 格式回退命中次数
 	imageCacheHit     atomic.Int64 // 图片缓存命中次数
@@ -153,11 +161,13 @@ type CacheManager struct {
 // items.Store 新增 / items.Delete 删除一个 key 时成对调用。
 // 注意: items.Store 覆盖已存在的 key 不应重复 +1, 调用方需自行保证只在真正新增时调用。
 func (cm *CacheManager) addItemAccounting(size int64) {
+	cm.indexChanges.Add(1)
 	cm.totalItems.Add(1)
 	cm.totalSize.Add(size)
 }
 
 func (cm *CacheManager) subItemAccounting(size int64) {
+	cm.indexChanges.Add(1)
 	cm.totalItems.Add(-1)
 	cm.totalSize.Add(-size)
 }
@@ -220,6 +230,8 @@ func NewCacheManager(cacheDir string, initialConfig *config.CacheConfig) (*Cache
 		cacheDir:    cacheDir,
 		lruCache:    NewLRUCache(10000), // 10000个热点缓存项
 		stopCleanup: make(chan struct{}),
+		stopIndex:   make(chan struct{}),
+		restoreDone: make(chan struct{}),
 
 		// 初始化ExtensionMatcher缓存
 		extensionMatcherCache: NewExtensionMatcherCache(),
@@ -242,13 +254,19 @@ func NewCacheManager(cacheDir string, initialConfig *config.CacheConfig) (*Cache
 			config.DefaultCacheMaxAge, config.DefaultCacheCleanupTick, config.DefaultCacheMaxSizeGB)
 	}
 
-	// 启动时清理过期和临时文件
-	if err := cm.cleanStaleFiles(); err != nil {
-		log.Printf("[Cache] Failed to clean stale files: %v", err)
-	}
+	// 从落盘的索引恢复缓存, 再清掉临时文件与索引里没有的孤儿文件。放后台做:
+	// 条目多时要好几秒, 不能挡住监听端口; 恢复完成前未装回的 key 按未命中回源
+	startedAt := time.Now()
+	go func() {
+		defer close(cm.restoreDone)
+		if err := cm.restoreFromDisk(startedAt); err != nil {
+			log.Printf("[Cache] Failed to restore cache from disk: %v", err)
+		}
+	}()
 
-	// 启动清理协程
+	// 启动清理协程与索引定时保存
 	cm.startCleanup()
+	cm.startIndexSaver()
 
 	return cm, nil
 }
@@ -559,6 +577,7 @@ func (cm *CacheManager) Stop() {
 		cm.cleanupTimer.Stop()
 	}
 	close(cm.stopCleanup)
+	close(cm.stopIndex)
 
 	// 停止ExtensionMatcher缓存
 	if cm.extensionMatcherCache != nil {

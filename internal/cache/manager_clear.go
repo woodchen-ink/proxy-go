@@ -8,10 +8,12 @@ import (
 	"strings"
 )
 
-// 缓存清理: 全部 / 按路径前缀 / 按 URL, 以及磁盘孤儿文件清扫
+// 缓存清理: 全部 / 按路径前缀 / 按 URL (启动时的孤儿文件清扫在 manager_index.go)
 
 // ClearCache 清空缓存
 func (cm *CacheManager) ClearCache() error {
+	<-cm.restoreDone // 等启动恢复结束, 否则先清后恢复会把 key 装回来
+
 	// 清除内存中的缓存项
 	var keysToDelete []CacheKey
 	cm.items.Range(func(key, value interface{}) bool {
@@ -55,6 +57,7 @@ func (cm *CacheManager) ClearCache() error {
 	cm.regularCacheHit.Store(0)
 
 	// 缓存已全部清空, 规模计数直接归零
+	cm.indexChanges.Add(1)
 	cm.totalItems.Store(0)
 	cm.totalSize.Store(0)
 	cm.diskFileCount.Store(0)
@@ -65,6 +68,8 @@ func (cm *CacheManager) ClearCache() error {
 
 // ClearCacheByPrefix 清除指定路径前缀的缓存
 func (cm *CacheManager) ClearCacheByPrefix(pathPrefix string) (int, error) {
+	<-cm.restoreDone // 等启动恢复结束, 否则先清后恢复会把 key 装回来
+
 	// 规范化路径前缀（确保没有尾部斜杠）
 	pathPrefix = strings.TrimSuffix(pathPrefix, "/")
 
@@ -126,6 +131,8 @@ func (cm *CacheManager) ClearCacheByPrefix(pathPrefix string) (int, error) {
 
 // ClearCacheByURLs 清除指定 URL 列表的缓存
 func (cm *CacheManager) ClearCacheByURLs(urls []string) (int, error) {
+	<-cm.restoreDone // 等启动恢复结束, 否则先清后恢复会把 key 装回来
+
 	if len(urls) == 0 {
 		return 0, nil
 	}
@@ -196,6 +203,8 @@ func (cm *CacheManager) ClearCacheByURLs(urls []string) (int, error) {
 
 // ClearCacheByURL 清除单个 URL 的缓存，按路径语义忽略 query 和 fragment。
 func (cm *CacheManager) ClearCacheByURL(rawURL string) (int, error) {
+	<-cm.restoreDone // 等启动恢复结束, 否则先清后恢复会把 key 装回来
+
 	targetURL := normalizeCacheMatchURL(rawURL)
 	if targetURL == "" {
 		return 0, nil
@@ -281,48 +290,4 @@ func normalizeCacheMatchURL(rawURL string) string {
 	}
 
 	return normalized
-}
-
-// cleanStaleFiles 清理过期和临时文件
-func (cm *CacheManager) cleanStaleFiles() error {
-	entries, err := os.ReadDir(cm.cacheDir)
-	if err != nil {
-		return fmt.Errorf("failed to read cache directory: %v", err)
-	}
-
-	for _, entry := range entries {
-		if entry.Name() == "config.json" {
-			continue // 保留配置文件
-		}
-
-		filePath := filepath.Join(cm.cacheDir, entry.Name())
-
-		// 清理临时文件
-		if strings.HasPrefix(entry.Name(), "temp-") {
-			if err := os.Remove(filePath); err != nil {
-				log.Printf("[Cache] ERR Failed to remove temp file: %s", entry.Name())
-			}
-			continue
-		}
-
-		// 检查文件是否仍在缓存记录中
-		fileFound := false
-		cm.items.Range(func(_, value interface{}) bool {
-			item := value.(*CacheItem)
-			if item.FilePath == filePath {
-				fileFound = true
-				return false
-			}
-			return true
-		})
-
-		// 如果文件不在缓存记录中，删除它
-		if !fileFound {
-			if err := os.Remove(filePath); err != nil {
-				log.Printf("[Cache] ERR Failed to remove stale file: %s", entry.Name())
-			}
-		}
-	}
-
-	return nil
 }

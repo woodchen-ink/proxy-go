@@ -21,6 +21,7 @@ func newAccountingCache(t *testing.T) *CacheManager {
 		t.Fatalf("NewCacheManager() error = %v", err)
 	}
 	t.Cleanup(cm.Stop)
+	<-cm.restoreDone
 	return cm
 }
 

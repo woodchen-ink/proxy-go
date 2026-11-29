@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"proxy-go/internal/cache"
 	"proxy-go/internal/control"
 	"proxy-go/internal/initapp"
 	"proxy-go/internal/metrics"
@@ -81,6 +82,20 @@ func main() {
 	shutdown := func(drain time.Duration) {
 		stopOnce.Do(func() {
 			log.Println("Shutting down server...")
+			// 缓存索引落盘与其余收尾并行: 容器停止只给约 10s, 不能排在统计 / 同步之后
+			var indexSaved gosync.WaitGroup
+			for _, cm := range []*cache.CacheManager{components.ProxyHandler.Cache, components.MirrorHandler.Cache} {
+				if cm == nil {
+					continue
+				}
+				indexSaved.Add(1)
+				go func() {
+					defer indexSaved.Done()
+					if err := cm.SaveIndex(); err != nil {
+						log.Printf("Error saving cache index: %v", err)
+					}
+				}()
+			}
 			if components.BanManager != nil {
 				components.BanManager.Stop()
 			}
@@ -97,6 +112,8 @@ func main() {
 				_ = server.Shutdown(ctx)
 				cancel()
 			}
+			// server.Close 之后 main 随即返回, 索引要在这之前写完
+			indexSaved.Wait()
 			if err := server.Close(); err != nil {
 				log.Printf("Error during server shutdown: %v", err)
 			}
