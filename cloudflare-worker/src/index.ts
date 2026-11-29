@@ -7,6 +7,7 @@
  *   /node/release/<v>/<arch> 节点下载新程序 (Bearer API_TOKEN, 代理 GitHub Release)
  *   /api/cache/clear-url     公开清缓存 (Bearer CACHE_CLEAR_REMOTE_TOKEN)
  *   /avatar/<hash>           公开 Gravatar 兼容头像, QQ 邮箱回落 QQ 头像 (R2 对照表)
+ *   /bimi/<domain>           公开 BIMI 品牌标识 (DoH 查记录, 原样返回 SVG)
  *   /admin/api/*             管理 API (OAuth 会话 cookie)
  *   /admin/*                 管理前端静态资源 (Next.js 静态导出, basePath=/admin)
  *   其余带 Bearer API_TOKEN  节点 REST 旧协议 (D1 读写 / 心跳), 见 legacy.ts
@@ -18,6 +19,7 @@ import { bearerMatches, json } from './lib/http';
 import { handleCacheClearURL } from './public/cache_clear';
 import { handleNodeRelease } from './public/release';
 import { handleAvatar } from './public/avatar';
+import { handleBimi } from './public/bimi';
 
 export { Hub } from './hub/hub';
 
@@ -43,6 +45,7 @@ export default {
 
 		if (path === '/api/cache/clear-url') return handleCacheClearURL(request, env, ctx);
 		if (path.startsWith('/avatar/')) return handleAvatar(request, env, ctx, url);
+		if (path.startsWith('/bimi/')) return handleBimi(request, ctx, url);
 
 		// 旧协议的通用 SQL 执行器挂在 /admin/sql/*, 必须先于管理前端的 /admin/* 分发
 		if (path.startsWith('/admin/sql/')) {
