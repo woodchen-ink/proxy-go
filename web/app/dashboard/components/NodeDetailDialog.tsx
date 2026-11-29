@@ -8,6 +8,7 @@ import { usePolling } from "@/hooks/use-polling"
 import { fetchApi } from "@/lib/api-client"
 import { formatBps, formatBytes, formatCount, formatMs, formatPct } from "@/lib/format"
 import type { NodeOverviewRow, NodesSeries } from "../node-types"
+import NodeProcessSection, { Stat } from "./NodeProcessSection"
 import RecentRequests, { type RequestLogRow } from "./RecentRequests"
 
 interface NodeDetailDialogProps {
@@ -24,17 +25,7 @@ function formatUptime(sec: number) {
   return d > 0 ? `${d} 天 ${h} 小时` : h > 0 ? `${h} 小时 ${m} 分` : `${m} 分`
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div>
-      <div className="text-sm text-foreground-muted">{label}</div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{value}</div>
-      {hint && <div className="text-xs text-foreground-subtle">{hint}</div>}
-    </div>
-  )
-}
-
-// NodeDetailDialog 单个节点详情 (居中弹窗): 今日关键指标、近 24 小时带宽、下载速度分布、该节点最近请求
+// NodeDetailDialog 单个节点详情 (居中弹窗): 今日关键指标、进程与延迟、近 24 小时带宽、下载速度分布、该节点最近请求
 export default function NodeDetailDialog({ node, color, speedLabels, onClose }: NodeDetailDialogProps) {
   const [series, setSeries] = useState<NodesSeries | null>(null)
   const [recent, setRecent] = useState<RequestLogRow[] | null>(null)
@@ -87,6 +78,8 @@ export default function NodeDetailDialog({ node, color, speedLabels, onClose }: 
                 <Stat label="下载均速" value={t.big_count ? formatBps(t.avg_speed_bps) : "-"} hint={t.big_count ? `${formatCount(t.big_count)} 个大文件样本` : "暂无 ≥256KB 的响应"} />
                 <Stat label="平均延迟 / 错误率" value={`${formatMs(t.avg_latency_ms)} / ${formatPct(t.error_rate, 2)}`} />
               </section>
+
+              <NodeProcessSection live={node.live} />
 
               <section className="space-y-2 border-t pt-4">
                 <h3 className="text-sm font-semibold">近 24 小时带宽</h3>

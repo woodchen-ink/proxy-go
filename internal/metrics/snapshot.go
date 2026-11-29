@@ -47,6 +47,9 @@ type LiveStats struct {
 	RecentRequests      []models.RequestLog      `json:"recent_requests"`
 	// MinuteSeries 最近 60 分钟的分钟桶 (原始量), 中控据此画节点实时曲线, 不经 D1
 	MinuteSeries []NodeSeriesPoint `json:"minute_series"`
+	// Runtime 进程 CPU / 内存 / GC; LatencyHist 近 5 分钟小响应延迟直方图 (命中 / 回源)
+	Runtime     RuntimeStats `json:"runtime"`
+	LatencyHist LatencyHist  `json:"latency_hist"`
 }
 
 // LiveSnapshot 汇总本节点实时数据 (每 15s 由 control 包推一次)
@@ -121,5 +124,7 @@ func (c *Collector) LiveSnapshot() LiveStats {
 		TopReferers:    topReferers,
 		RecentRequests: recent,
 		MinuteSeries:   c.nodeSeries.Minutes(time.Now()),
+		Runtime:        c.runtimeSampler.snapshot(&mem, time.Now()),
+		LatencyHist:    c.latencyHist.snapshot(time.Now()),
 	}
 }

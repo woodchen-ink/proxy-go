@@ -141,6 +141,27 @@ export interface NodeSeriesPoint {
 	speed: number[]; // <1 / 1-5 / 5-20 / 20-50 / >=50 MB/s 各档请求数
 }
 
+// RuntimeStats 进程级指标, 与 Go metrics.RuntimeStats 对齐; 累计类字段是 window_sec 窗口内的增量
+export interface RuntimeStats {
+	num_cpu: number;
+	window_sec: number; // 0 = 刚启动, 还没有可比的采样
+	cpu_sec: number;
+	gc_cpu_sec: number;
+	gc_count: number;
+	gc_pause_ns: number;
+	gc_pause_max_ns: number;
+	rss_bytes: number; // 取不到为 0
+	sys_bytes: number;
+}
+
+// LatencyHist 近 window_sec 内 <256KB 响应的耗时直方图, 与 Go metrics.LatencyHist 对齐
+export interface LatencyHist {
+	bounds_us: number[]; // 各档上界 (微秒), 计数比它多一个溢出档
+	window_sec: number;
+	hit: number[];
+	origin: number[];
+}
+
 export interface NodeSnapshot {
 	at: number; // 节点生成快照的 unix 毫秒
 	uptime_sec: number;
@@ -161,6 +182,8 @@ export interface NodeSnapshot {
 	top_referers: unknown[];
 	recent_requests: RequestLog[];
 	minute_series?: NodeSeriesPoint[]; // 最近 60 分钟的分钟桶; 旧版节点没有
+	runtime?: RuntimeStats; // 旧版节点没有
+	latency_hist?: LatencyHist; // 旧版节点没有
 	cache: { proxy?: CacheStats; mirror?: CacheStats };
 	config_version: number;
 }

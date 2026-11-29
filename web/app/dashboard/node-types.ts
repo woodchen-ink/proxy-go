@@ -19,6 +19,34 @@ export interface NodeTotals {
   avg_bandwidth_bps: number
 }
 
+export interface LatencyQuantiles {
+  count: number
+  p50_ms: number
+  p95_ms: number
+  p99_ms: number
+}
+
+// NodeProcess 进程指标 (近 1 分钟); NodeLatency 小响应延迟分位数 (近 5 分钟)。旧版节点为 null
+export interface NodeProcess {
+  num_cpu: number
+  window_sec: number
+  cpu_cores: number
+  gc_cpu_fraction: number
+  gc_per_min: number
+  gc_pause_avg_ms: number
+  gc_pause_max_ms: number
+  rss_bytes: number
+  sys_bytes: number
+  heap_bytes: number
+  goroutines: number
+}
+
+export interface NodeLatency {
+  window_sec: number
+  hit: LatencyQuantiles
+  origin: LatencyQuantiles
+}
+
 export interface NodeOverviewRow {
   node_id: string
   online: boolean
@@ -34,6 +62,8 @@ export interface NodeOverviewRow {
     uptime_sec: number
     memory_bytes: number
     has_series: boolean
+    process: NodeProcess | null
+    latency: NodeLatency | null
   } | null
   last_hour: NodeTotals
   today: NodeTotals

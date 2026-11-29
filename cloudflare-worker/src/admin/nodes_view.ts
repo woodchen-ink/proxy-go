@@ -14,6 +14,7 @@ import type { NodeStatus } from '../hub/hub';
 import type { NodeSeriesPoint, NodeSnapshot } from '../hub/protocol';
 import { TZ_NAME, formatLocalDate, localDayNumber, localMidnightSec } from '../lib/time';
 import { SPEED_COLUMNS, loadNodeHours, type NodeHourRow } from '../node_timeseries';
+import { deriveNodeRuntime } from './node_runtime';
 import { warmingNodes } from './stats';
 
 type LiveMap = Record<string, NodeSnapshot & { received_at: number }>;
@@ -174,6 +175,7 @@ export async function buildNodesOverview(env: Env, live: LiveMap, nodes: NodeSta
 						uptime_sec: s.uptime_sec,
 						memory_bytes: s.memory_bytes,
 						has_series: Array.isArray(s.minute_series),
+						...deriveNodeRuntime(s),
 					}
 				: null,
 			last_hour: derive(lastHour, 3600),

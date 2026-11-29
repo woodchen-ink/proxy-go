@@ -65,6 +65,10 @@ type Collector struct {
 	// 节点维度 (不分路径) 的分钟 / 小时序列: 流量、回源、命中、下载速度
 	nodeSeries *NodeSeries
 
+	// 近 5 分钟小响应的延迟直方图 (命中 / 回源) 与进程 CPU / GC 采样, 只进实时快照
+	latencyHist    latencyHistogram
+	runtimeSampler runtimeSampler
+
 	// 异步通道丢弃事件计数（channel 满时累加）
 	droppedMetrics int64
 
@@ -84,6 +88,7 @@ type RequestMetric struct {
 	Request     *http.Request
 	CacheHit    bool  // 是否缓存命中
 	BytesSaved  int64 // 通过缓存节省的字节数
+	Proxied     bool  // 走完了代理流程 (命中缓存或回源), 计入延迟直方图; 拦截 / 跳转不算
 	Referer     RefererAction // Referer 规则的处理结果 (拦截 / 分流), 计入引用来源天桶
 }
 
@@ -227,6 +232,7 @@ func (c *Collector) RecordRequestWithCache(fullPath, statsPrefix string, status 
 		Request:     r,
 		CacheHit:    cacheHit,
 		BytesSaved:  bytesSaved,
+		Proxied:     true,
 	}
 	select {
 	case requestChan <- metric:
@@ -598,6 +604,9 @@ func (c *Collector) updateMetricsBatch(batch []RequestMetric) {
 			isError:   m.Status >= 400,
 			cacheHit:  m.CacheHit,
 		})
+		if m.Proxied && m.Bytes < bigTransferBytes {
+			c.latencyHist.record(time.Now(), m.CacheHit, m.Latency)
+		}
 
 		// 记录路径统计(使用路径前缀)
 		var pathMetrics *models.PathMetrics
