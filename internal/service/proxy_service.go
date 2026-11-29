@@ -327,6 +327,7 @@ func (s *ProxyService) ExecuteRequestWithFailover(req *ProxyRequest, targets []s
 func (s *ProxyService) ProcessResponse(req *ProxyRequest, resp *http.Response, w http.ResponseWriter, altTarget bool) (int64, error) {
 	// 复制响应头
 	s.copyHeaders(w.Header(), resp.Header)
+	ApplySVGSandbox(w.Header())
 
 	// 设置代理相关头部
 	w.Header().Set("CZL-Proxy-Cache-HIT", "0")

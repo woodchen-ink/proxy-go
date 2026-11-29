@@ -70,3 +70,16 @@ func copyFilteredHeaders(dst, src http.Header, stripExtra map[string]struct{}) {
 		dst[name] = values
 	}
 }
+
+// svgSandboxCSP SVG 被当作顶层文档打开 (直接访问 / iframe) 时禁止脚本、表单与外链; <img> 渲染不受影响,
+// 自包含的 data: 图片与字体照常显示
+const svgSandboxCSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+
+// ApplySVGSandbox Content-Type 是 SVG 时设置沙箱 CSP (覆盖上游的)。SVG 可以带脚本, 经节点域名直接打开就在该域下执行;
+// 上游 CSP 在回源时被剥掉、缓存命中也只保留 Content-Type, 所以统一在出口按类型补上
+func ApplySVGSandbox(h http.Header) {
+	mediaType, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	if strings.EqualFold(strings.TrimSpace(mediaType), "image/svg+xml") {
+		h.Set("Content-Security-Policy", svgSandboxCSP)
+	}
+}

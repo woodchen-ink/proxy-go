@@ -216,6 +216,7 @@ func (s *MirrorProxyService) ExecuteRequest(proxyReq *http.Request) (*http.Respo
 func (s *MirrorProxyService) ProcessResponse(req *MirrorProxyRequest, resp *http.Response, w http.ResponseWriter) (int64, error) {
 	// 复制响应头
 	s.copyHeaders(w.Header(), resp.Header)
+	ApplySVGSandbox(w.Header())
 	w.Header().Set("CZL-Proxy-Cache-HIT", "0")
 
 	// mirror 无独立 MAP 条目, 缓存时长取 /mirror 系统路径上的配置 (必须在 WriteHeader 之前)

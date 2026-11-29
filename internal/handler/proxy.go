@@ -374,6 +374,7 @@ func (h *ProxyHandler) handleCacheHit(w http.ResponseWriter, r *http.Request, it
 	}
 
 	w.Header().Set("Content-Type", item.ContentType)
+	service.ApplySVGSandbox(w.Header())
 	if item.ContentEncoding != "" {
 		w.Header().Set("Content-Encoding", item.ContentEncoding)
 	}

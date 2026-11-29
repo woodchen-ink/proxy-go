@@ -169,6 +169,7 @@ func (h *MirrorProxyHandler) handleError(w http.ResponseWriter, r *http.Request,
 // handleCacheHit 处理缓存命中
 func (h *MirrorProxyHandler) handleCacheHit(w http.ResponseWriter, r *http.Request, item *cache.CacheItem, notModified bool, startTime time.Time, collector *metrics.Collector) {
 	w.Header().Set("Content-Type", item.ContentType)
+	service.ApplySVGSandbox(w.Header())
 	if item.ContentEncoding != "" {
 		w.Header().Set("Content-Encoding", item.ContentEncoding)
 	}

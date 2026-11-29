@@ -9,8 +9,8 @@
  *
  * 服务端不知道某封邮件是否通过 DMARC: 客户端只应在该邮件 DMARC 通过且 From 域名对齐时请求, 否则伪造邮件会配上正牌标识。
  * 不校验 VMC 证书 (a=), 比 Gmail / Apple 宽松: 只发布了 BIMI 记录的域名也会出图。
- * SVG 可以带脚本: 含脚本 / 事件属性 / 外链的一律按 bad-logo 拒收 (节点转发会剥掉 CSP, 不能只靠响应头);
- * 直连中控时另有 CSP sandbox 兜底。Cloudflare Images 不接受 SVG 输入, 不转位图。
+ * SVG 可以带脚本: 含脚本 / 事件属性 / 外链的一律按 bad-logo 拒收; 响应另带 CSP sandbox 兜底 (节点转发会剥掉上游 CSP,
+ * 再按 Content-Type 给 SVG 补上自己的沙箱 CSP, 见 internal/service/headers.go)。Cloudflare Images 不接受 SVG 输入, 不转位图。
  */
 import { queryTXT } from '../lib/doh';
 
@@ -150,8 +150,7 @@ async function readLimited(resp: Response, limit: number): Promise<Uint8Array | 
 }
 
 // isSafeSVG 根元素必须是 svg, 且没有可执行或外链的内容 (SVG Tiny PS 本就不允许): 脚本 / foreignObject / on* 事件属性 /
-// 指向文档外的 href / 实体声明 (可在属性值里拼出 javascript:)。节点转发会剥掉上游 CSP, 经 i.czl.net 访问时只能靠这里拒收;
-// 也与客户端校验口径一致, 免得回 200 后客户端又丢弃
+// 指向文档外的 href / 实体声明 (可在属性值里拼出 javascript:)。与客户端校验口径一致, 免得回 200 后客户端又丢弃
 function isSafeSVG(text: string): boolean {
 	if (/<(script|foreignObject)[\s>/]/i.test(text)) return false;
 	if (/\son[a-z]+\s*=/i.test(text) || /\bhref\s*=\s*["']\s*(?!#)/i.test(text) || /<!ENTITY/i.test(text)) return false;
